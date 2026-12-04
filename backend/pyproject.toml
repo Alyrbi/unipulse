@@ -1,0 +1,52 @@
+[project]
+name = "unipulse-backend"
+version = "0.1.0"
+description = "UniPulse campus social network - backend (FastAPI)"
+requires-python = ">=3.12"
+dependencies = [
+    "argon2-cffi>=25.1.0",
+    "fastapi>=0.165.0",
+    "nh3>=0.3.8",
+    "pydantic-ai-slim[openai]>=2.77.0",
+    "pydantic-settings>=2.16.3",
+    "pydantic[email]>=2.14.4",
+    "pyjwt>=2.15.1",
+    "sqlalchemy>=2.1.9",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["data"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, bugbear, pyupgrade, simplify, bandit (security),
+# blind-except, comprehensions, docstrings for public functions/classes.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "BLE", "C4", "D1"]
+ignore = [
+    "D105", # magic methods
+    "D107", # __init__ docstrings (the class docstring covers them)
+    "B008", # FastAPI's Depends()/Query() defaults are idiomatic
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "D1", "E501"]
+"app/seed.py" = ["S105", "S106", "S311"]
+"app/schemas.py" = ["E501"]  # long OpenAPI example strings
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:logging"
+faulthandler_timeout = 60
+filterwarnings = ["ignore::DeprecationWarning:starlette.*"]

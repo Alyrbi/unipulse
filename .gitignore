@@ -1,41 +1,26 @@
+# Secrets: real settings live only on each developer's machine.
+.env
+.env.*
+!.env.example
+
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-env/
-venv/
 .venv/
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
 *.egg-info/
-.installed.cfg
-*.egg
-
-# Testing & Linting
 .pytest_cache/
 .ruff_cache/
-.coverage
-htmlcov/
 
-# Environment & Secrets
-.env
-.env.local
+# Application data (recreate with: uv run python -m app.seed)
+backend/data/
+
+# Node / Vite
+node_modules/
+frontend/dist/
 *.local
 
-# IDEs
-.idea/
+# Editors and OS
 .vscode/
-*.swp
-*.swo
+.idea/
+.DS_Store
+Thumbs.db

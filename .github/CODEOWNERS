@@ -1,20 +1,44 @@
-# Each path is owned by the team member responsible for it (report Section 3.1).
-# GitHub automatically asks the owner to review any pull request touching these paths.
+# Each path is owned by the member responsible for it (docs/summary.pdf, ownership table).
+# GitHub automatically asks the owner to review any pull request that touches these paths.
 #
-# M1 Ali Yaroobi          (Backend & API Lead)                @Alyrbi
-# M2 Saidamirkhon Yusupov (Frontend & UI/UX Lead)             @Saidamirhon07
-# M3 Ahmed Waqqas         (Architecture & Integration Lead)   @awalawlaqi
-# M4 Rawda Alkhoori       (QA, Requirements & DevOps Lead)    @rawdajjkk
+# Rawda Alkhoori        Backend & API                 @rawdajjkk
+# Ali Yaroobi           Frontend                      @Alyrbi
+# Ahmed Waqqas          Architecture & integration    @awalawlaqi
+# Saidamirkhon Yusupov  QA, requirements & DevOps     @Saidamirhon07
 
-*                                    @Alyrbi @rawdajjkk
+# Default: the DevOps owner and the repo owner
+*                                   @Saidamirhon07 @Alyrbi
 
-/src/backend/                        @Alyrbi
-/src/backend/services/ai_service.py  @awalawlaqi
-/src/frontend/                       @Saidamirhon07
-/docs/diagrams/                      @awalawlaqi
-/docs/adr/                           @awalawlaqi
-/docs/screenshots/                   @awalawlaqi
-/docs/Assignment_01_Report.*         @rawdajjkk
-/tests/                              @rawdajjkk
-/pyproject.toml                      @rawdajjkk
-/.github/                            @rawdajjkk
+# Backend and REST API
+/backend/app/                       @rawdajjkk
+/backend/scripts/                   @rawdajjkk
+/backend/README.md                  @rawdajjkk
+/docs/openapi.json                  @rawdajjkk
+/docs/access-rules.md               @rawdajjkk
+
+# Real-time co-editing and PulseDigest AI
+/backend/app/realtime/              @awalawlaqi
+/backend/app/ai/                    @awalawlaqi
+/frontend/src/realtime/             @awalawlaqi
+/docs/websocket.md                  @awalawlaqi
+/docs/adr/                          @awalawlaqi
+/docs/diagrams/                     @awalawlaqi
+/docs/changes-from-a1.md            @awalawlaqi
+
+# Frontend
+/frontend/                          @Alyrbi
+/frontend/src/realtime/             @awalawlaqi
+
+# QA, demo data, tooling and project docs
+/backend/app/seed.py                @Saidamirhon07
+/backend/tests/                     @Saidamirhon07
+/backend/pyproject.toml             @Saidamirhon07
+/backend/.env.example               @Saidamirhon07
+/frontend/.env.example              @Saidamirhon07
+/frontend/.prettierrc.json          @Saidamirhon07
+/frontend/.prettierignore           @Saidamirhon07
+/frontend/.oxlintrc.json            @Saidamirhon07
+/.github/                           @Saidamirhon07
+/README.md                          @Saidamirhon07
+/docs/requirements-status.md        @Saidamirhon07
+/docs/summary.*                     @Saidamirhon07
