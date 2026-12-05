@@ -1,0 +1,6167 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "UniPulse API",
+    "summary": "Campus social network: first release (Assignment 2).",
+    "description": "\nREST API of **UniPulse**, a campus social network (first release).\n\n## Authentication\n`POST /api/auth/login` returns a session token. Send it on every other request as\n`Authorization: Bearer <token>`. Tokens last 8 hours and stop working at once after\nlogout or suspension. Public endpoints accept the header too; a token that is present\nbut invalid is rejected with 401, never treated as anonymous.\n\n## Roles\n* **Campus role** of each user: `student`, `faculty` or `moderator`.\n* **Community role** inside a community: `admin` (club executive) or `member`.\n* Each endpoint states its required role. Ownership rules (author of a post,\n  co-editor of a draft) are checked as well.\n\n## Visibility\nPosts have an audience: `public` (everyone, also signed out), `campus` (signed-in users),\n`community` (members of its community) or `faculty_only`. Content you may not see\nanswers **404 exactly like content that does not exist**.\n\n## Errors\nEvery error has the same body: `{\"error_code\": str, \"message\": str, \"details\": object}`.\n`error_code` is stable and machine-readable; `message` can be shown to users.\n\n## Real time\nLive co-editing uses the WebSocket `/ws/drafts/{draft_id}`, which OpenAPI cannot\ndescribe. See `docs/websocket.md` in the repository.\n",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "description": "Report that the API process is up.",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Api Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Login",
+        "description": "Exchange email and password for a session token.\n\n**Role:** none (public endpoint).\n\nErrors: 401 ``INVALID_CREDENTIALS``, 403 ``ACCOUNT_SUSPENDED``,\n429 ``RATE_LIMITED`` after too many attempts per minute.",
+        "operationId": "login_api_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`INVALID_CREDENTIALS`: wrong email or password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: too many requests; wait a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Register",
+        "description": "Create a student account for a campus email address.\n\n**Role:** none (public endpoint).\n\nOnly ``@unipulse.example`` addresses are accepted (open registration for\noutsiders is out of scope); the role is always ``student``.\nErrors: 422 ``VALIDATION_ERROR``, 409 ``EMAIL_TAKEN``.",
+        "operationId": "register_api_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`EMAIL_TAKEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Logout",
+        "description": "Invalidate every token issued to the current user so far.\n\n**Role:** any signed-in user.",
+        "operationId": "logout_api_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Me",
+        "description": "Return the signed-in user's profile.\n\n**Role:** any signed-in user.",
+        "operationId": "me_api_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/users": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Search Users",
+        "description": "Find up to 10 active users by name or email (signed-in users only).\n\n**Role:** any signed-in user.",
+        "operationId": "search_users_api_users_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100,
+              "description": "Part of a name or email",
+              "title": "Q"
+            },
+            "description": "Part of a name or email"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserLookup"
+                  },
+                  "title": "Response Search Users Api Users Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/communities": {
+      "get": {
+        "tags": [
+          "communities"
+        ],
+        "summary": "List Communities",
+        "description": "List or search communities; ``mine=true`` limits to the user's own.\n\n**Role:** any signed-in user.",
+        "operationId": "list_communities_api_communities_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Mine"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CommunityOut"
+                  },
+                  "title": "Response List Communities Api Communities Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "communities"
+        ],
+        "summary": "Create Community",
+        "description": "Create a community (faculty and moderators); the creator becomes admin.\n\n**Role:** faculty or moderator.\n\nErrors: 403 ``FORBIDDEN``, 409 ``NAME_TAKEN``.",
+        "operationId": "create_community_api_communities_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommunityCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`NAME_TAKEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/communities/{community_id}": {
+      "get": {
+        "tags": [
+          "communities"
+        ],
+        "summary": "Get Community",
+        "description": "Community details; the member list is shown only to members.\n\n**Role:** any signed-in user (member list only for members).",
+        "operationId": "get_community_api_communities__community_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/communities/{community_id}/join": {
+      "post": {
+        "tags": [
+          "communities"
+        ],
+        "summary": "Join",
+        "description": "Join an open community. Invite-only communities answer 403.\n\n**Role:** any signed-in user (open communities only).",
+        "operationId": "join_api_communities__community_id__join_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: invite-only community.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ALREADY_MEMBER`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/communities/{community_id}/leave": {
+      "post": {
+        "tags": [
+          "communities"
+        ],
+        "summary": "Leave",
+        "description": "Leave a community. The last admin must hand over first (409).\n\n**Role:** member of the community.",
+        "operationId": "leave_api_communities__community_id__leave_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`NOT_MEMBER` or `LAST_ADMIN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/communities/{community_id}/members": {
+      "post": {
+        "tags": [
+          "communities"
+        ],
+        "summary": "Add Member",
+        "description": "Admin adds a user by email (the way into invite-only communities).\n\n**Role:** admin of the community.",
+        "operationId": "add_member_api_communities__community_id__members_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ALREADY_MEMBER`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/communities/{community_id}/members/{user_id}": {
+      "patch": {
+        "tags": [
+          "communities"
+        ],
+        "summary": "Update Member",
+        "description": "Admin promotes a member to admin or demotes an admin to member.\n\n**Role:** admin of the community.",
+        "operationId": "update_member_api_communities__community_id__members__user_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Community Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`LAST_ADMIN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "communities"
+        ],
+        "summary": "Remove Member",
+        "description": "Admin removes a member; they lose access to community-only posts at once.\n\n**Role:** admin of the community.",
+        "operationId": "remove_member_api_communities__community_id__members__user_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Community Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`LAST_ADMIN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/posts": {
+      "get": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "List Posts",
+        "description": "The feed: published posts the caller may see, newest first.\n\n**Role:** none; anonymous callers see public posts only (`mine=true` needs a token).\n\nAnonymous callers see only public posts. ``mine=true`` returns the\ncaller's own posts in every moderation state (to follow quarantines and\nappeals).",
+        "operationId": "list_posts_api_posts_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Community Id"
+            }
+          },
+          {
+            "name": "audience",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Audience"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Audience"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 24
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "events_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Events Only"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Mine"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "Create Post",
+        "description": "Publish a post as the signed-in user.\n\n**Role:** any signed-in user; the audience rules decide where they may publish.\n\nErrors: 401, 403 (audience not allowed for this user), 404 (community),\n422 (lengths, tags, dates, empty body after sanitising).",
+        "operationId": "create_post_api_posts_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: the community does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/posts/{post_id}": {
+      "get": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "Get Post",
+        "description": "One post. 404 if it does not exist *or* the caller may not see it.\n\n**Role:** none; visibility follows the audience rules.",
+        "operationId": "get_post_api_posts__post_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "Update Post",
+        "description": "Edit your own post; the previous version is kept as a revision.\n\n**Role:** author of the post.",
+        "operationId": "update_post_api_posts__post_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "Delete Post",
+        "description": "Delete a post (author or moderator).\n\n**Role:** author of the post, or moderator.",
+        "operationId": "delete_post_api_posts__post_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/posts/{post_id}/revisions": {
+      "get": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "List Revisions",
+        "description": "Earlier versions of a post (author and moderators).\n\n**Role:** author of the post, or moderator.",
+        "operationId": "list_revisions_api_posts__post_id__revisions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RevisionOut"
+                  },
+                  "title": "Response List Revisions Api Posts  Post Id  Revisions Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/posts/{post_id}/comments": {
+      "get": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "List Comments",
+        "description": "Comments on a post the caller may see, oldest first.\n\n**Role:** none; anyone who can see the post.",
+        "operationId": "list_comments_api_posts__post_id__comments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CommentOut"
+                  },
+                  "title": "Response List Comments Api Posts  Post Id  Comments Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "Add Comment",
+        "description": "Comment (plain text, 1–1,000 characters) on a published post you can see.\n\n**Role:** anyone who can see the post.",
+        "operationId": "add_comment_api_posts__post_id__comments_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`POST_NOT_PUBLISHED`: the post is under moderation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/comments/{comment_id}": {
+      "delete": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "Remove Comment",
+        "description": "Remove a comment: its author, a moderator or a community admin.\n\n**Role:** comment author, moderator, or admin of the post's community.",
+        "operationId": "remove_comment_api_comments__comment_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "comment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comment Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/posts/{post_id}/rsvp": {
+      "put": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "Set Rsvp",
+        "description": "Answer an event (attending / maybe / declined); replaces an earlier answer.\n\n**Role:** anyone who can see the post.",
+        "operationId": "set_rsvp_api_posts__post_id__rsvp_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsvpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RsvpOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`POST_NOT_PUBLISHED` or `NOT_AN_EVENT`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "Clear Rsvp",
+        "description": "Withdraw your RSVP.\n\n**Role:** anyone who can see the post.",
+        "operationId": "clear_rsvp_api_posts__post_id__rsvp_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RsvpOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/posts/{post_id}/flags": {
+      "post": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "Flag Post",
+        "description": "Report a post. The third distinct open flag quarantines it.\n\n**Role:** anyone who can see the post, except its author.\n\nErrors: 403 own post, 404 hidden/missing, 409 ``ALREADY_FLAGGED``.",
+        "operationId": "flag_post_api_posts__post_id__flags_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlagCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: you cannot flag your own post.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ALREADY_FLAGGED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/posts/{post_id}/appeals": {
+      "post": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "Appeal Post",
+        "description": "Author appeals a quarantine or removal within 7 days.\n\n**Role:** author of the post.",
+        "operationId": "appeal_post_api_posts__post_id__appeals_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppealCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppealOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`NOT_MODERATED`, `APPEAL_WINDOW_CLOSED`, `APPEAL_PENDING` or `APPEAL_ALREADY_DECIDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/appeals/mine": {
+      "get": {
+        "tags": [
+          "posts"
+        ],
+        "summary": "My Appeals",
+        "description": "The caller's appeals, newest first.\n\n**Role:** any signed-in user.",
+        "operationId": "my_appeals_api_appeals_mine_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppealOut"
+                  },
+                  "type": "array",
+                  "title": "Response My Appeals Api Appeals Mine Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/drafts": {
+      "get": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "List Drafts",
+        "description": "Drafts the user wrote or was invited to, most recently changed first.\n\n**Role:** any signed-in user.",
+        "operationId": "list_drafts_api_drafts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DraftSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Drafts Api Drafts Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Create Draft",
+        "description": "Start a new draft owned by the signed-in user.\n\n**Role:** any signed-in user.",
+        "operationId": "create_draft_api_drafts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/drafts/{draft_id}": {
+      "get": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Get Draft",
+        "description": "A draft (author and co-editors only; others get 404).\n\n**Role:** author or co-editor of the draft.",
+        "operationId": "get_draft_api_drafts__draft_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Update Draft",
+        "description": "Versioned update of one field group (REST twin of the WebSocket ``update``).\n\n**Role:** author or co-editor of the draft.\n\nErrors: 404, 409 ``VERSION_CONFLICT`` (details carry the current value and\nversion), 409 ``DRAFT_CLOSED``, 422.",
+        "operationId": "update_draft_api_drafts__draft_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftFieldUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftFieldUpdated"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`VERSION_CONFLICT` (details: `field`, `current_version`, `current_value`) or `DRAFT_CLOSED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Delete Draft",
+        "description": "Delete a draft (author only); connected editors are disconnected.\n\n**Role:** author of the draft.",
+        "operationId": "delete_draft_api_drafts__draft_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/drafts/{draft_id}/coeditors": {
+      "post": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Add Coeditor",
+        "description": "Invite a co-editor by email (author only).\n\n**Role:** author of the draft.",
+        "operationId": "add_coeditor_api_drafts__draft_id__coeditors_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoeditorAdd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such draft for you, or no active user with that email.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ALREADY_EDITOR`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/drafts/{draft_id}/coeditors/{user_id}": {
+      "delete": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Remove Coeditor",
+        "description": "Remove a co-editor (author only). Their live connection closes at once.\n\n**Role:** author of the draft.",
+        "operationId": "remove_coeditor_api_drafts__draft_id__coeditors__user_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/drafts/{draft_id}/publish": {
+      "post": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Publish",
+        "description": "Publish the draft as a post (author only), applying the normal post rules.\n\n**Role:** author of the draft.",
+        "operationId": "publish_api_drafts__draft_id__publish_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`DRAFT_CLOSED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/moderation/queue": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Queue",
+        "description": "Posts that are quarantined or carry open flags, most-flagged first.\n\n**Role:** moderator.",
+        "operationId": "queue_api_moderation_queue_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QueueItem"
+                  },
+                  "type": "array",
+                  "title": "Response Queue Api Moderation Queue Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/moderation/posts/{post_id}/restore": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Restore",
+        "description": "Reinstate a post and dismiss its open flags.\n\n**Role:** moderator.",
+        "operationId": "restore_api_moderation_posts__post_id__restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationNote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/moderation/posts/{post_id}/remove": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Remove",
+        "description": "Remove a post from every feed (the author may appeal within 7 days).\n\n**Role:** moderator.",
+        "operationId": "remove_api_moderation_posts__post_id__remove_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationNote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/moderation/appeals": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Appeals",
+        "description": "Appeals in a given state (default: pending), oldest first.\n\n**Role:** moderator.",
+        "operationId": "appeals_api_moderation_appeals_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AppealStatus",
+              "default": "pending"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppealQueueItem"
+                  },
+                  "title": "Response Appeals Api Moderation Appeals Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/moderation/appeals/{appeal_id}/decision": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Decide",
+        "description": "Approve (reinstate) or reject an appeal. Errors: 403 own post, 409 decided.\n\n**Role:** moderator (not for appeals about their own posts).",
+        "operationId": "decide_api_moderation_appeals__appeal_id__decision_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "appeal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Appeal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppealDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppealOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`APPEAL_ALREADY_DECIDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/moderation/users/{user_id}/suspend": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Suspend",
+        "description": "Suspend an account: its tokens stop working and live sockets close.\n\n**Role:** moderator.",
+        "operationId": "suspend_api_moderation_users__user_id__suspend_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/moderation/users/{user_id}/unsuspend": {
+      "post": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Unsuspend",
+        "description": "Lift a suspension.\n\n**Role:** moderator.",
+        "operationId": "unsuspend_api_moderation_users__user_id__unsuspend_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: does not exist **or** the caller may not see it (same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/moderation/users": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Users",
+        "description": "All users (for the suspend/unsuspend screen).\n\n**Role:** moderator.",
+        "operationId": "users_api_moderation_users_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "suspended_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Suspended Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserMe"
+                  },
+                  "title": "Response Users Api Moderation Users Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/moderation/audit-log": {
+      "get": {
+        "tags": [
+          "moderation"
+        ],
+        "summary": "Audit Log",
+        "description": "Most recent audit entries (append-only; kept for 365 days per NFR-AUDIT-01).\n\n**Role:** moderator.",
+        "operationId": "audit_log_api_moderation_audit_log_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditOut"
+                  },
+                  "title": "Response Audit Log Api Moderation Audit Log Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/status": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Ai Status",
+        "description": "Whether PulseDigest can be used, so the UI can explain a disabled button.\n\n**Role:** any signed-in user.",
+        "operationId": "ai_status_api_ai_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (role or ownership rule) or `ACCOUNT_SUSPENDED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/ai/pulsedigest": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Pulsedigest",
+        "description": "Suggest a summary and event details for a draft or one of your posts.\n\n**Role:** author or co-editor of the draft, or author of the post.\n\nAccess is checked *before* the model is called: the draft must be one you\nauthor or co-edit, the post one you wrote. Only its title and plain-text\nbody are sent. The result is a suggestion; nothing is saved here.\n\nErrors: 404 (no access), 429 ``RATE_LIMITED``, 503 ``AI_NOT_CONFIGURED`` /\n``AI_UNAVAILABLE``, 504 ``AI_TIMEOUT``, 502 ``AI_BAD_OUTPUT``.",
+        "operationId": "pulsedigest_api_ai_pulsedigest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DigestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestSuggestion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: no token, or the token is invalid, expired or signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: PulseDigest works on your own posts only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such draft/post, or you may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: the body or query is invalid; `details.fields` lists problems.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: too many requests; wait a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`AI_BAD_OUTPUT`: the model's answer was unusable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`AI_NOT_CONFIGURED` or `AI_UNAVAILABLE`: no model, provider down, or paused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "`AI_TIMEOUT`: the model did not answer in time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AIStatus": {
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "configured",
+          "model",
+          "available",
+          "message"
+        ],
+        "title": "AIStatus",
+        "description": "Whether the AI feature can be used right now.",
+        "examples": [
+          {
+            "available": true,
+            "configured": true,
+            "message": "Ready.",
+            "model": "gemini-2.5-flash"
+          }
+        ]
+      },
+      "AddMemberRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "AddMemberRequest",
+        "description": "Body for an admin adding a member by email.",
+        "examples": [
+          {
+            "email": "ben@unipulse.example"
+          }
+        ]
+      },
+      "AppealCreate": {
+        "properties": {
+          "justification": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 20,
+            "title": "Justification"
+          }
+        },
+        "type": "object",
+        "required": [
+          "justification"
+        ],
+        "title": "AppealCreate",
+        "description": "Body of ``POST /api/posts/{id}/appeals``.",
+        "examples": [
+          {
+            "justification": "I criticised a policy, not a person. Happy to edit the wording."
+          }
+        ]
+      },
+      "AppealDecision": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ],
+            "title": "Decision"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision",
+          "note"
+        ],
+        "title": "AppealDecision",
+        "description": "Moderator decision; ``approve`` reinstates the post.",
+        "examples": [
+          {
+            "decision": "approve",
+            "note": "Criticising a policy is allowed."
+          }
+        ]
+      },
+      "AppealOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "post_id": {
+            "type": "string",
+            "title": "Post Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AppealStatus"
+          },
+          "justification": {
+            "type": "string",
+            "title": "Justification"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "post_id",
+          "status",
+          "justification",
+          "decision_note",
+          "created_at",
+          "decided_at"
+        ],
+        "title": "AppealOut",
+        "description": "An appeal as seen by its author and by moderators."
+      },
+      "AppealQueueItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "post_id": {
+            "type": "string",
+            "title": "Post Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AppealStatus"
+          },
+          "justification": {
+            "type": "string",
+            "title": "Justification"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "post": {
+            "$ref": "#/components/schemas/PostOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "post_id",
+          "status",
+          "justification",
+          "decision_note",
+          "created_at",
+          "decided_at",
+          "post"
+        ],
+        "title": "AppealQueueItem",
+        "description": "An appeal with its post, for the moderator queue."
+      },
+      "AppealStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected"
+        ],
+        "title": "AppealStatus",
+        "description": "Outcome of an appeal. ``approved`` means the post is reinstated."
+      },
+      "Audience": {
+        "type": "string",
+        "enum": [
+          "public",
+          "campus",
+          "community",
+          "faculty_only"
+        ],
+        "title": "Audience",
+        "description": "Who may read a post (see app/policies.py)."
+      },
+      "AuditOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserPublic"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "target_type": {
+            "type": "string",
+            "title": "Target Type"
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "actor",
+          "action",
+          "target_type",
+          "target_id",
+          "details"
+        ],
+        "title": "AuditOut",
+        "description": "An audit-log entry."
+      },
+      "CoeditorAdd": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "CoeditorAdd",
+        "description": "Body for inviting a co-editor by email.",
+        "examples": [
+          {
+            "email": "ben@unipulse.example"
+          }
+        ]
+      },
+      "CommentCreate": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Body"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "CommentCreate",
+        "description": "Body of ``POST /api/posts/{id}/comments`` (plain text).",
+        "examples": [
+          {
+            "body": "Can non-engineers join a team?"
+          }
+        ]
+      },
+      "CommentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "author": {
+            "$ref": "#/components/schemas/UserPublic"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CommentStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "can_remove": {
+            "type": "boolean",
+            "title": "Can Remove"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "author",
+          "body",
+          "status",
+          "created_at",
+          "can_remove"
+        ],
+        "title": "CommentOut",
+        "description": "A comment; the body is hidden once a moderator removes it."
+      },
+      "CommentStatus": {
+        "type": "string",
+        "enum": [
+          "visible",
+          "removed"
+        ],
+        "title": "CommentStatus",
+        "description": "Visibility of a comment."
+      },
+      "CommunityCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 3,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Description",
+            "default": ""
+          },
+          "type": {
+            "$ref": "#/components/schemas/CommunityType"
+          },
+          "join_policy": {
+            "$ref": "#/components/schemas/JoinPolicy",
+            "default": "open"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "CommunityCreate",
+        "description": "Body of ``POST /api/communities``.",
+        "examples": [
+          {
+            "description": "Weekly games and tournaments.",
+            "join_policy": "open",
+            "name": "Chess Club",
+            "type": "club"
+          }
+        ]
+      },
+      "CommunityDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "type": {
+            "$ref": "#/components/schemas/CommunityType"
+          },
+          "join_policy": {
+            "$ref": "#/components/schemas/JoinPolicy"
+          },
+          "member_count": {
+            "type": "integer",
+            "title": "Member Count"
+          },
+          "my_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "members": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MemberOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "type",
+          "join_policy",
+          "member_count",
+          "my_role",
+          "created_at",
+          "members"
+        ],
+        "title": "CommunityDetail",
+        "description": "A community with its member list (members list only for members)."
+      },
+      "CommunityOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "type": {
+            "$ref": "#/components/schemas/CommunityType"
+          },
+          "join_policy": {
+            "$ref": "#/components/schemas/JoinPolicy"
+          },
+          "member_count": {
+            "type": "integer",
+            "title": "Member Count"
+          },
+          "my_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "type",
+          "join_policy",
+          "member_count",
+          "my_role",
+          "created_at"
+        ],
+        "title": "CommunityOut",
+        "description": "A community as listed to signed-in users."
+      },
+      "CommunityRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CommunityRef",
+        "description": "Short reference to a community embedded in other responses."
+      },
+      "CommunityType": {
+        "type": "string",
+        "enum": [
+          "club",
+          "department",
+          "interest"
+        ],
+        "title": "CommunityType",
+        "description": "Kind of community space."
+      },
+      "DigestRequest": {
+        "properties": {
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
+          },
+          "post_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Id"
+          }
+        },
+        "type": "object",
+        "title": "DigestRequest",
+        "description": "Body of ``POST /api/ai/pulsedigest``: exactly one of the two ids.",
+        "examples": [
+          {
+            "draft_id": "e0c2d40a-aecb-4e1b-b6c4-2f7ebfaa596d"
+          },
+          {
+            "post_id": "3f2b8c1e-6d4a-4f7e-9a1b-2c3d4e5f6a7b"
+          }
+        ]
+      },
+      "DigestSuggestion": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "is_event": {
+            "type": "boolean",
+            "title": "Is Event"
+          },
+          "event_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Date"
+          },
+          "event_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Time"
+          },
+          "event_venue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Venue"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "removed": {
+            "items": {
+              "$ref": "#/components/schemas/RemovedSuggestion"
+            },
+            "type": "array",
+            "title": "Removed"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "is_event",
+          "event_date",
+          "event_time",
+          "event_venue",
+          "tags",
+          "removed",
+          "model"
+        ],
+        "title": "DigestSuggestion",
+        "description": "Checked PulseDigest output: a proposal the author must accept.",
+        "examples": [
+          {
+            "event_date": "2026-12-15",
+            "event_time": "13:00",
+            "event_venue": "Engineering Atrium",
+            "is_event": true,
+            "model": "gemini-2.5-flash",
+            "removed": [
+              {
+                "field": "event_date",
+                "reason": "Your text gives no year; using 2026-12-15",
+                "value": "2027-12-15"
+              }
+            ],
+            "summary": "The Robotics Society is holding an open day. Visitors can tour the workshop, drive a rover and meet the team.",
+            "tags": [
+              "robotics",
+              "open-day"
+            ]
+          }
+        ]
+      },
+      "DraftCreate": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Title",
+            "default": ""
+          },
+          "details": {
+            "$ref": "#/components/schemas/DraftDetails"
+          }
+        },
+        "type": "object",
+        "title": "DraftCreate",
+        "description": "Body of ``POST /api/drafts``.",
+        "examples": [
+          {
+            "details": {
+              "audience": "campus",
+              "community_id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+              "is_event": false,
+              "tags": [
+                "open-day"
+              ]
+            },
+            "title": "Robotics open day"
+          }
+        ]
+      },
+      "DraftDetails": {
+        "properties": {
+          "is_event": {
+            "type": "boolean",
+            "title": "Is Event",
+            "default": false
+          },
+          "event_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Date"
+          },
+          "event_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Time"
+          },
+          "event_venue": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Venue"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/Audience",
+            "default": "campus"
+          },
+          "community_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Community Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "summary_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ai",
+                  "author"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Source"
+          }
+        },
+        "type": "object",
+        "title": "DraftDetails",
+        "description": "Non-text draft fields, edited and versioned as one group."
+      },
+      "DraftFieldUpdate": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "body",
+              "details"
+            ],
+            "title": "Field"
+          },
+          "base_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Base Version"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "base_version",
+          "value"
+        ],
+        "title": "DraftFieldUpdate",
+        "description": "One versioned change, sent over the WebSocket or ``PATCH /api/drafts/{id}``.",
+        "examples": [
+          {
+            "base_version": 3,
+            "field": "title",
+            "value": "Robotics open day 2026"
+          },
+          {
+            "base_version": 2,
+            "field": "body",
+            "value": "<p>Tours at <b>noon</b>.</p>"
+          },
+          {
+            "base_version": 1,
+            "field": "details",
+            "value": {
+              "audience": "community",
+              "community_id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+              "event_date": "2026-12-15",
+              "event_time": "13:00",
+              "event_venue": "Engineering Atrium",
+              "is_event": true,
+              "tags": [
+                "open-day"
+              ]
+            }
+          }
+        ]
+      },
+      "DraftFieldUpdated": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "title",
+              "body",
+              "details"
+            ],
+            "title": "Field"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "version",
+          "value"
+        ],
+        "title": "DraftFieldUpdated",
+        "description": "Result of an accepted change.",
+        "examples": [
+          {
+            "field": "title",
+            "value": "Robotics open day 2026",
+            "version": 4
+          }
+        ]
+      },
+      "DraftOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "author": {
+            "$ref": "#/components/schemas/UserPublic"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DraftStatus"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body_html": {
+            "type": "string",
+            "title": "Body Html"
+          },
+          "details": {
+            "$ref": "#/components/schemas/DraftDetails"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/DraftVersions"
+          },
+          "coeditors": {
+            "items": {
+              "$ref": "#/components/schemas/UserPublic"
+            },
+            "type": "array",
+            "title": "Coeditors"
+          },
+          "published_post_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Post Id"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "can_manage": {
+            "type": "boolean",
+            "title": "Can Manage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "author",
+          "status",
+          "title",
+          "body_html",
+          "details",
+          "versions",
+          "coeditors",
+          "published_post_id",
+          "updated_at",
+          "can_manage"
+        ],
+        "title": "DraftOut",
+        "description": "A draft as seen by its author and co-editors."
+      },
+      "DraftStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "published"
+        ],
+        "title": "DraftStatus",
+        "description": "Lifecycle of a collaborative draft."
+      },
+      "DraftSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DraftStatus"
+          },
+          "author": {
+            "$ref": "#/components/schemas/UserPublic"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "is_author": {
+            "type": "boolean",
+            "title": "Is Author"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "author",
+          "updated_at",
+          "is_author"
+        ],
+        "title": "DraftSummary",
+        "description": "A draft in a list."
+      },
+      "DraftVersions": {
+        "properties": {
+          "title": {
+            "type": "integer",
+            "title": "Title"
+          },
+          "body": {
+            "type": "integer",
+            "title": "Body"
+          },
+          "details": {
+            "type": "integer",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "body",
+          "details"
+        ],
+        "title": "DraftVersions",
+        "description": "Current version of each independently edited field group."
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error_code": {
+            "type": "string",
+            "title": "Error Code",
+            "description": "Stable, machine-readable code, e.g. NOT_FOUND."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Human-readable explanation, safe to show to users."
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details",
+            "description": "Extra data. Validation errors list `fields`; version conflicts carry `field`, `current_version` and `current_value`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "error_code",
+          "message"
+        ],
+        "title": "ErrorResponse",
+        "description": "Body of every error response (REST).",
+        "examples": [
+          {
+            "details": {},
+            "error_code": "NOT_FOUND",
+            "message": "Post not found."
+          },
+          {
+            "details": {
+              "fields": [
+                {
+                  "field": "title",
+                  "message": "String should have at least 3 characters"
+                }
+              ]
+            },
+            "error_code": "VALIDATION_ERROR",
+            "message": "The request is invalid."
+          }
+        ]
+      },
+      "FlagCreate": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/FlagReason"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "FlagCreate",
+        "description": "Body of ``POST /api/posts/{id}/flags``.",
+        "examples": [
+          {
+            "note": "Advertises essay-writing services.",
+            "reason": "spam"
+          }
+        ]
+      },
+      "FlagOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FlagReason"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FlagStatus"
+          },
+          "reporter": {
+            "$ref": "#/components/schemas/UserPublic"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "reason",
+          "note",
+          "status",
+          "reporter",
+          "created_at"
+        ],
+        "title": "FlagOut",
+        "description": "A flag as shown in the moderator queue."
+      },
+      "FlagReason": {
+        "type": "string",
+        "enum": [
+          "spam",
+          "harassment",
+          "policy_violation",
+          "misinformation"
+        ],
+        "title": "FlagReason",
+        "description": "Mandatory category of a flag (A1: FR-MOD-01)."
+      },
+      "FlagResult": {
+        "properties": {
+          "flag_id": {
+            "type": "string",
+            "title": "Flag Id"
+          },
+          "post_status": {
+            "$ref": "#/components/schemas/PostStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flag_id",
+          "post_status"
+        ],
+        "title": "FlagResult",
+        "description": "Outcome of flagging; ``post_status`` shows if quarantine was triggered.",
+        "examples": [
+          {
+            "flag_id": "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928",
+            "post_status": "quarantined"
+          }
+        ]
+      },
+      "FlagStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "dismissed",
+          "upheld"
+        ],
+        "title": "FlagStatus",
+        "description": "Whether a flag still counts towards the quarantine threshold."
+      },
+      "JoinPolicy": {
+        "type": "string",
+        "enum": [
+          "open",
+          "invite_only"
+        ],
+        "title": "JoinPolicy",
+        "description": "Whether users can join a community themselves."
+      },
+      "LoginRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest",
+        "description": "Credentials for ``POST /api/auth/login``.",
+        "examples": [
+          {
+            "email": "amira@unipulse.example",
+            "password": "unipulse-demo"
+          }
+        ]
+      },
+      "MemberOut": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserPublic"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          },
+          "joined_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Joined At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "role",
+          "joined_at"
+        ],
+        "title": "MemberOut",
+        "description": "A member as shown to other members."
+      },
+      "MemberRole": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "member"
+        ],
+        "title": "MemberRole",
+        "description": "Role of a user inside one community (club executives are ``admin``)."
+      },
+      "ModerationNote": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "title": "ModerationNote",
+        "description": "Reason recorded with a moderator action.",
+        "examples": [
+          {
+            "note": "Commercial spam."
+          }
+        ]
+      },
+      "PostCreate": {
+        "properties": {
+          "is_event": {
+            "type": "boolean",
+            "title": "Is Event",
+            "default": false
+          },
+          "event_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Date"
+          },
+          "event_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Time"
+          },
+          "event_venue": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Venue"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 3,
+            "title": "Title"
+          },
+          "body_html": {
+            "type": "string",
+            "maxLength": 50000,
+            "minLength": 1,
+            "title": "Body Html"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/Audience"
+          },
+          "community_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Community Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "summary_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ai",
+                  "author"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "body_html",
+          "audience"
+        ],
+        "title": "PostCreate",
+        "description": "Body of ``POST /api/posts``. The author is always the signed-in user.",
+        "examples": [
+          {
+            "audience": "public",
+            "body_html": "<h2>Robotics Hackathon</h2><p>Join us for a 24-hour build sprint on <strong>December 12</strong> at 9:00 in Engineering Lab 3.</p><ul><li>Teams of up to 4</li><li>Kits provided</li></ul>",
+            "community_id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+            "event_date": "2026-12-12",
+            "event_time": "09:00",
+            "event_venue": "Engineering Lab 3",
+            "is_event": true,
+            "tags": [
+              "hackathon",
+              "robotics"
+            ],
+            "title": "Robotics Hackathon: 24 hours of building"
+          }
+        ]
+      },
+      "PostList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PostOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PostList",
+        "description": "A page of posts."
+      },
+      "PostOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body_html": {
+            "type": "string",
+            "title": "Body Html"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/Audience"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PostStatus"
+          },
+          "community": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "author": {
+            "$ref": "#/components/schemas/UserPublic"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "is_event": {
+            "type": "boolean",
+            "title": "Is Event"
+          },
+          "event_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Date"
+          },
+          "event_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Time"
+          },
+          "event_venue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Venue"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "summary_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Source"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited"
+          },
+          "comment_count": {
+            "type": "integer",
+            "title": "Comment Count"
+          },
+          "rsvp_counts": {
+            "$ref": "#/components/schemas/RsvpCounts"
+          },
+          "my_rsvp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RsvpStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit"
+          },
+          "can_delete": {
+            "type": "boolean",
+            "title": "Can Delete"
+          },
+          "appeal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppealOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appeal_deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appeal Deadline"
+          },
+          "can_appeal": {
+            "type": "boolean",
+            "title": "Can Appeal",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body_html",
+          "audience",
+          "status",
+          "community",
+          "author",
+          "tags",
+          "is_event",
+          "event_date",
+          "event_time",
+          "event_venue",
+          "summary",
+          "summary_source",
+          "created_at",
+          "updated_at",
+          "edited",
+          "comment_count",
+          "rsvp_counts",
+          "my_rsvp",
+          "can_edit",
+          "can_delete"
+        ],
+        "title": "PostOut",
+        "description": "A post as returned to a user allowed to see it.",
+        "examples": [
+          {
+            "audience": "public",
+            "author": {
+              "department": "Computer Science",
+              "id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+              "name": "Amira Khan",
+              "role": "student"
+            },
+            "body_html": "<h2>Robotics Hackathon</h2><p>Join us for a 24-hour build sprint on <strong>December 12</strong> at 9:00 in Engineering Lab 3.</p><ul><li>Teams of up to 4</li><li>Kits provided</li></ul>",
+            "can_appeal": false,
+            "can_delete": false,
+            "can_edit": false,
+            "comment_count": 2,
+            "community": {
+              "id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+              "name": "Robotics Society"
+            },
+            "created_at": "2026-12-01T09:30:00Z",
+            "edited": false,
+            "event_date": "2026-12-12",
+            "event_time": "09:00",
+            "event_venue": "Engineering Lab 3",
+            "id": "3f2b8c1e-6d4a-4f7e-9a1b-2c3d4e5f6a7b",
+            "is_event": true,
+            "rsvp_counts": {
+              "attending": 1,
+              "declined": 0,
+              "maybe": 1
+            },
+            "status": "published",
+            "summary": "The Robotics Society runs a 24-hour hackathon in Engineering Lab 3.",
+            "summary_source": "ai",
+            "tags": [
+              "hackathon",
+              "robotics"
+            ],
+            "title": "Robotics Hackathon: 24 hours of building",
+            "updated_at": "2026-12-01T09:30:00Z"
+          }
+        ]
+      },
+      "PostStatus": {
+        "type": "string",
+        "enum": [
+          "published",
+          "quarantined",
+          "removed"
+        ],
+        "title": "PostStatus",
+        "description": "Moderation state of a post."
+      },
+      "PostUpdate": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "body_html": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Html"
+          },
+          "audience": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Audience"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
+          "is_event": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Event"
+          },
+          "event_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Date"
+          },
+          "event_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Time"
+          },
+          "event_venue": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Venue"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "summary_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ai",
+                  "author"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Source"
+          }
+        },
+        "type": "object",
+        "title": "PostUpdate",
+        "description": "Body of ``PATCH /api/posts/{id}``; omitted fields are unchanged.",
+        "examples": [
+          {
+            "summary": "The Robotics Society runs a 24-hour hackathon in Engineering Lab 3.",
+            "summary_source": "ai"
+          }
+        ]
+      },
+      "PublishResult": {
+        "properties": {
+          "post_id": {
+            "type": "string",
+            "title": "Post Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "post_id"
+        ],
+        "title": "PublishResult",
+        "description": "The post created by publishing a draft.",
+        "examples": [
+          {
+            "post_id": "3f2b8c1e-6d4a-4f7e-9a1b-2c3d4e5f6a7b"
+          }
+        ]
+      },
+      "QueueItem": {
+        "properties": {
+          "post": {
+            "$ref": "#/components/schemas/PostOut"
+          },
+          "open_flag_count": {
+            "type": "integer",
+            "title": "Open Flag Count"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/FlagOut"
+            },
+            "type": "array",
+            "title": "Flags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "post",
+          "open_flag_count",
+          "flags"
+        ],
+        "title": "QueueItem",
+        "description": "A post awaiting moderator attention."
+      },
+      "RegisterRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 10,
+            "title": "Password"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "name",
+          "password"
+        ],
+        "title": "RegisterRequest",
+        "description": "Self-registration; restricted to the (fictional) campus email domain.",
+        "examples": [
+          {
+            "department": "Physics",
+            "email": "noor@unipulse.example",
+            "name": "Noor Ali",
+            "password": "a-long-password"
+          }
+        ]
+      },
+      "RemovedSuggestion": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "value",
+          "reason"
+        ],
+        "title": "RemovedSuggestion",
+        "description": "A model suggestion that failed a check and was not shown."
+      },
+      "RevisionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body_html": {
+            "type": "string",
+            "title": "Body Html"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body_html",
+          "created_at"
+        ],
+        "title": "RevisionOut",
+        "description": "A previous version of a post."
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "student",
+          "faculty",
+          "moderator"
+        ],
+        "title": "Role",
+        "description": "Campus-wide role of a user."
+      },
+      "RsvpCounts": {
+        "properties": {
+          "attending": {
+            "type": "integer",
+            "title": "Attending",
+            "default": 0
+          },
+          "maybe": {
+            "type": "integer",
+            "title": "Maybe",
+            "default": 0
+          },
+          "declined": {
+            "type": "integer",
+            "title": "Declined",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "RsvpCounts",
+        "description": "How many people answered each RSVP option."
+      },
+      "RsvpOut": {
+        "properties": {
+          "my_rsvp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RsvpStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rsvp_counts": {
+            "$ref": "#/components/schemas/RsvpCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "my_rsvp",
+          "rsvp_counts"
+        ],
+        "title": "RsvpOut",
+        "description": "The caller's RSVP and the updated counts."
+      },
+      "RsvpRequest": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/RsvpStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "RsvpRequest",
+        "description": "Body of ``PUT /api/posts/{id}/rsvp``.",
+        "examples": [
+          {
+            "status": "attending"
+          }
+        ]
+      },
+      "RsvpStatus": {
+        "type": "string",
+        "enum": [
+          "attending",
+          "maybe",
+          "declined"
+        ],
+        "title": "RsvpStatus",
+        "description": "Answer to an event invitation."
+      },
+      "SuspendRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 5,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "SuspendRequest",
+        "description": "Body of the suspend-user action.",
+        "examples": [
+          {
+            "reason": "Repeated spam posts."
+          }
+        ]
+      },
+      "TokenResponse": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "const": "bearer",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserMe"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "user"
+        ],
+        "title": "TokenResponse",
+        "description": "A signed session token and the user it belongs to.",
+        "examples": [
+          {
+            "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+            "token_type": "bearer",
+            "user": {
+              "department": "Computer Science",
+              "email": "amira@unipulse.example",
+              "id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+              "is_suspended": false,
+              "name": "Amira Khan",
+              "role": "student"
+            }
+          }
+        ]
+      },
+      "UpdateMemberRequest": {
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "UpdateMemberRequest",
+        "description": "Body for an admin changing a member's community role.",
+        "examples": [
+          {
+            "role": "admin"
+          }
+        ]
+      },
+      "UserLookup": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "email"
+        ],
+        "title": "UserLookup",
+        "description": "Search result used when inviting a co-editor or member by email."
+      },
+      "UserMe": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "is_suspended": {
+            "type": "boolean",
+            "title": "Is Suspended"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "email",
+          "is_suspended"
+        ],
+        "title": "UserMe",
+        "description": "The signed-in user's own profile."
+      },
+      "UserPublic": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "title": "UserPublic",
+        "description": "What other users may see about a user."
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "Session token from `POST /api/auth/login`.",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Liveness check."
+    },
+    {
+      "name": "auth",
+      "description": "Sign in, register, sign out, current user."
+    },
+    {
+      "name": "users",
+      "description": "Look up users to invite them."
+    },
+    {
+      "name": "communities",
+      "description": "Clubs, departments and interest groups."
+    },
+    {
+      "name": "posts",
+      "description": "Feed, posts, comments, RSVPs, flags and appeals."
+    },
+    {
+      "name": "drafts",
+      "description": "Shared drafts (REST side of live co-editing)."
+    },
+    {
+      "name": "moderation",
+      "description": "Moderator tools. All endpoints need `moderator`."
+    },
+    {
+      "name": "ai",
+      "description": "PulseDigest: AI summary and event details for authors."
+    }
+  ]
+}
